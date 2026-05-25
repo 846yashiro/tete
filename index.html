@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ブロック崩し</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+      font-family: sans-serif;
+    }
+
+    canvas {
+      background: #1e1e1e;
+      border: 3px solid #fff;
+      box-shadow: 0 0 20px rgba(255,255,255,0.2);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // パドル
+    const paddle = {
+      width: 140,
+      height: 15,
+      x: canvas.width / 2 - 70,
+      y: canvas.height - 40,
+      speed: 8,
+      moveLeft: false,
+      moveRight: false
+    };
+
+    // ボール
+    const ball = {
+      x: canvas.width / 2,
+      y: canvas.height / 2,
+      radius: 10,
+      dx: 5,
+      dy: -5
+    };
+
+    // ブロック
+    const brickRows = 6;
+    const brickCols = 10;
+    const brickWidth = 65;
+    const brickHeight = 25;
+    const brickPadding = 10;
+    const brickOffsetTop = 50;
+    const brickOffsetLeft = 35;
+
+    let score = 0;
+    let gameOver = false;
+    let win = false;
+
+    const bricks = [];
+
+    for (let r = 0; r < brickRows; r++) {
+      bricks[r] = [];
+      for (let c = 0; c < brickCols; c++) {
+        bricks[r][c] = {
+          x: 0,
+          y: 0,
+          status: true
+        };
+      }
+    }
+
+    document.addEventListener("keydown", keyDownHandler);
+    document.addEventListener("keyup", keyUpHandler);
+
+    function keyDownHandler(e) {
+      if (e.key === "ArrowLeft" || e.key === "a") {
+        paddle.moveLeft = true;
+      }
+      if (e.key === "ArrowRight" || e.key === "d") {
+        paddle.moveRight = true;
+      }
+    }
+
+    function keyUpHandler(e) {
+      if (e.key === "ArrowLeft" || e.key === "a") {
+        paddle.moveLeft = false;
+      }
+      if (e.key === "ArrowRight" || e.key === "d") {
+        paddle.moveRight = false;
+      }
+    }
+
+    function drawPaddle() {
+      ctx.fillStyle = "#4fc3f7";
+      ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height);
+    }
+
+    function drawBall() {
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffeb3b";
+      ctx.fill();
+      ctx.closePath();
+    }
+
+    function drawBricks() {
+      for (let r = 0; r < brickRows; r++) {
+        for (let c = 0; c < brickCols; c++) {
+          if (bricks[r][c].status) {
+            const brickX = c * (brickWidth + brickPadding) + brickOffsetLeft;
+            const brickY = r * (brickHeight + brickPadding) + brickOffsetTop;
+
+            bricks[r][c].x = brickX;
+            bricks[r][c].y = brickY;
+
+            ctx.fillStyle = `hsl(${r * 50}, 80%, 60%)`;
+            ctx.fillRect(brickX, brickY, brickWidth, brickHeight);
+          }
+        }
+      }
+    }
+
+    function drawScore() {
+      ctx.fillStyle = "white";
+      ctx.font = "24px sans-serif";
+      ctx.fillText(`Score: ${score}`, 20, 35);
+    }
+
+    function collisionDetection() {
+      for (let r = 0; r < brickRows; r++) {
+        for (let c = 0; c < brickCols; c++) {
+          const brick = bricks[r][c];
+
+          if (brick.status) {
+            if (
+              ball.x > brick.x &&
+              ball.x < brick.x + brickWidth &&
+              ball.y > brick.y &&
+              ball.y < brick.y + brickHeight
+            ) {
+              ball.dy *= -1;
+              brick.status = false;
+              score += 10;
+
+              if (score === brickRows * brickCols * 10) {
+                win = true;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    function update() {
+      if (gameOver || win) return;
+
+      // パドル移動
+      if (paddle.moveLeft && paddle.x > 0) {
+        paddle.x -= paddle.speed;
+      }
+
+      if (paddle.moveRight && paddle.x + paddle.width < canvas.width) {
+        paddle.x += paddle.speed;
+      }
+
+      // ボール移動
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      // 壁反射
+      if (ball.x + ball.radius > canvas.width || ball.x - ball.radius < 0) {
+        ball.dx *= -1;
+      }
+
+      if (ball.y - ball.radius < 0) {
+        ball.dy *= -1;
+      }
+
+      // パドル当たり判定
+      if (
+        ball.y + ball.radius > paddle.y &&
+        ball.x > paddle.x &&
+        ball.x < paddle.x + paddle.width
+      ) {
+        ball.dy = -Math.abs(ball.dy);
+
+        // 打ち返し角度
+        let hitPos = ball.x - (paddle.x + paddle.width / 2);
+        ball.dx = hitPos * 0.12;
+      }
+
+      // 落下
+      if (ball.y - ball.radius > canvas.height) {
+        gameOver = true;
+      }
+
+      collisionDetection();
+    }
+
+    function drawGameOver() {
+      ctx.fillStyle = "white";
+      ctx.font = "60px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("GAME OVER", canvas.width / 2, canvas.height / 2);
+    }
+
+    function drawWin() {
+      ctx.fillStyle = "white";
+      ctx.font = "60px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("YOU WIN!", canvas.width / 2, canvas.height / 2);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawBricks();
+      drawPaddle();
+      drawBall();
+      drawScore();
+
+      update();
+
+      if (gameOver) {
+        drawGameOver();
+      }
+
+      if (win) {
+        drawWin();
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+  </script>
+</body>
+</html>
